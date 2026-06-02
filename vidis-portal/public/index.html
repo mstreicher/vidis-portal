@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>VIDIS – Service Provider Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #f5f4f0; --surface: #fff; --surface2: #f0efe9;
+  --border: #e2e0d8; --border-strong: #c8c6bc;
+  --text: #1a1917; --text-2: #6b6a65; --text-3: #a09f9a;
+  --accent: #1a4d8f; --accent-light: #e8eef8; --accent-text: #0f2d52;
+  --success: #1a6b3a; --success-bg: #ebf5ef; --success-border: #a3d4b5;
+  --warning: #7a4e0a; --warning-bg: #fdf3e3; --warning-border: #f0c878;
+  --danger: #8b1a1a; --danger-bg: #fdf0f0; --danger-border: #f0a8a8;
+  --radius: 10px; --radius-sm: 6px;
+  --shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 2rem 1rem 4rem; }
+.page { max-width: 680px; margin: 0 auto; }
+
+/* User bar */
+.user-bar { display:flex; align-items:center; justify-content:space-between; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:8px 14px; margin-bottom:1.75rem; font-size:13px; }
+.user-bar-left { display:flex; align-items:center; gap:8px; color:var(--text-2); }
+.user-name { color:var(--text); font-weight:500; }
+.logout-btn { font-size:12px; color:var(--text-3); text-decoration:none; border:1px solid var(--border); border-radius:var(--radius-sm); padding:4px 10px; transition:background .12s,color .12s; }
+.logout-btn:hover { background:var(--danger-bg); color:var(--danger); border-color:var(--danger-border); }
+
+/* Header */
+header { margin-bottom:2rem; }
+.logo-row { display:flex; align-items:center; gap:10px; margin-bottom:1rem; }
+.logo-badge { background:var(--accent); color:#fff; font-size:11px; font-weight:500; letter-spacing:.08em; padding:4px 10px; border-radius:4px; text-transform:uppercase; }
+.env-badge { background:var(--warning-bg); color:var(--warning); border:1px solid var(--warning-border); font-size:11px; font-weight:500; padding:3px 9px; border-radius:4px; text-transform:uppercase; }
+h1 { font-size:26px; font-weight:300; letter-spacing:-.02em; line-height:1.3; }
+h1 strong { font-weight:500; }
+
+/* Tabs */
+.tabs { display:flex; gap:2px; background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:3px; margin-bottom:1.5rem; }
+.tab-btn { flex:1; padding:8px 12px; border:none; background:transparent; border-radius:4px; font-family:'DM Sans',sans-serif; font-size:13px; font-weight:500; color:var(--text-2); cursor:pointer; transition:background .12s,color .12s; }
+.tab-btn.active { background:var(--surface); color:var(--text); box-shadow:var(--shadow); }
+.tab-btn:hover:not(.active) { color:var(--text); }
+.tab-panel { display:none; }
+.tab-panel.active { display:block; }
+
+/* Cards */
+.card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:1.5rem; margin-bottom:1rem; box-shadow:var(--shadow); }
+.card-title { font-size:13px; font-weight:500; letter-spacing:.06em; text-transform:uppercase; color:var(--text-3); margin-bottom:1.25rem; }
+
+/* Form */
+.field { margin-bottom:1.1rem; }
+label { display:block; font-size:13px; font-weight:500; color:var(--text-2); margin-bottom:5px; }
+input[type=text], input[type=url], input[type=password] { width:100%; height:40px; padding:0 12px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-family:'DM Sans',sans-serif; font-size:14px; outline:none; transition:border-color .15s; }
+input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(26,77,143,.1); }
+.field-hint { font-size:12px; color:var(--text-3); margin-top:4px; }
+.preview-box { background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:9px 12px; font-family:'DM Mono',monospace; font-size:13px; color:var(--text-2); margin-top:1.25rem; }
+.preview-box span { color:var(--accent); font-weight:500; }
+
+/* Checkboxes */
+.mapper-list { display:flex; flex-direction:column; gap:0; }
+.mapper-item { display:flex; align-items:flex-start; gap:12px; padding:10px 0; border-bottom:1px solid var(--border); cursor:pointer; }
+.mapper-item:last-child { border-bottom:none; }
+.mapper-item input[type=checkbox] { width:16px; height:16px; margin-top:2px; accent-color:var(--accent); flex-shrink:0; cursor:pointer; }
+.mapper-item-label { flex:1; }
+.mapper-name { font-family:'DM Mono',monospace; font-size:13px; color:var(--text); font-weight:500; }
+.mapper-desc { font-size:12px; color:var(--text-3); margin-top:2px; }
+
+/* Buttons */
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; height:40px; padding:0 18px; border:none; border-radius:var(--radius-sm); font-family:'DM Sans',sans-serif; font-size:14px; font-weight:500; cursor:pointer; transition:background .15s; }
+.btn-primary { background:var(--accent); color:#fff; width:100%; }
+.btn-primary:hover { background:var(--accent-text); }
+.btn-primary:disabled { opacity:.6; cursor:not-allowed; }
+.btn-secondary { background:var(--surface2); color:var(--text); border:1px solid var(--border); }
+.btn-secondary:hover { background:var(--border); }
+
+/* Spinner */
+.spinner { width:14px; height:14px; border:2px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; animation:spin .7s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+
+/* Status */
+.status-box { display:none; border-radius:var(--radius-sm); padding:12px 14px; font-size:13px; margin-top:1rem; line-height:1.5; }
+.status-err { background:var(--danger-bg); border:1px solid var(--danger-border); color:var(--danger); }
+.status-info { background:var(--accent-light); border:1px solid #c0d0e8; color:var(--accent-text); }
+.status-ok { background:var(--success-bg); border:1px solid var(--success-border); color:var(--success); }
+
+/* Result card */
+.result-card { display:none; background:var(--surface); border:1.5px solid var(--success-border); border-radius:var(--radius); padding:1.5rem; margin-top:1rem; }
+.result-header { display:flex; align-items:center; gap:8px; font-size:15px; font-weight:500; color:var(--success); margin-bottom:1.5rem; }
+.copy-group { margin-bottom:1rem; }
+.copy-group:last-of-type { margin-bottom:0; }
+.copy-label { font-size:11px; font-weight:500; letter-spacing:.07em; text-transform:uppercase; color:var(--text-3); margin-bottom:5px; }
+.copy-row { display:flex; align-items:stretch; border:1px solid var(--border); border-radius:var(--radius-sm); overflow:hidden; }
+.copy-value { flex:1; padding:9px 12px; font-family:'DM Mono',monospace; font-size:12px; color:var(--text); background:var(--surface2); word-break:break-all; line-height:1.5; display:flex; align-items:center; }
+.copy-btn { flex-shrink:0; padding:0 14px; border:none; border-left:1px solid var(--border); background:var(--surface); color:var(--text-2); cursor:pointer; font-family:'DM Sans',sans-serif; font-size:12px; font-weight:500; display:flex; align-items:center; gap:5px; transition:background .12s; white-space:nowrap; }
+.copy-btn:hover { background:var(--surface2); }
+.copy-btn.done { color:var(--success); }
+.divider { border:none; border-top:1px solid var(--border); margin:1.25rem 0; }
+.warn-box { background:var(--warning-bg); border:1px solid var(--warning-border); border-radius:var(--radius-sm); padding:10px 13px; font-size:12px; color:var(--warning); display:flex; gap:8px; line-height:1.5; margin-top:1rem; }
+
+/* Edit tab – client search */
+.search-row { display:flex; gap:8px; margin-bottom:1rem; }
+.search-row input { flex:1; }
+.client-info { background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:1rem; margin-bottom:1rem; font-size:13px; }
+.client-info-row { display:flex; gap:8px; margin-bottom:6px; align-items:flex-start; }
+.client-info-row:last-child { margin-bottom:0; }
+.ci-label { font-size:11px; font-weight:500; text-transform:uppercase; letter-spacing:.06em; color:var(--text-3); min-width:110px; padding-top:1px; }
+.ci-value { font-family:'DM Mono',monospace; color:var(--text); font-size:12px; flex:1; }
+
+/* Redirect URI list */
+.uri-list { display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
+.uri-row { display:flex; gap:6px; align-items:center; }
+.uri-row input { flex:1; }
+.uri-remove { width:32px; height:32px; border:1px solid var(--border); background:var(--surface); border-radius:var(--radius-sm); color:var(--text-3); font-size:16px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:background .12s,color .12s; flex-shrink:0; }
+.uri-remove:hover { background:var(--danger-bg); color:var(--danger); border-color:var(--danger-border); }
+.add-uri-btn { font-size:13px; color:var(--accent); background:none; border:none; cursor:pointer; padding:2px 0; font-family:'DM Sans',sans-serif; display:flex; align-items:center; gap:4px; }
+.add-uri-btn:hover { text-decoration:underline; }
+
+footer { text-align:center; font-size:12px; color:var(--text-3); margin-top:3rem; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="user-bar" id="user-bar" style="display:none;">
+    <div class="user-bar-left">
+      👤 Eingeloggt als <span class="user-name" id="user-name">–</span>
+    </div>
+    <a href="/auth/logout" class="logout-btn">Abmelden</a>
+  </div>
+
+  <header>
+    <div class="logo-row">
+      <span class="logo-badge">VIDIS</span>
+      <span class="env-badge">Testsystem</span>
+    </div>
+    <h1>Service Provider <strong>Portal</strong></h1>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('create', this)">Client anlegen</button>
+    <button class="tab-btn" onclick="switchTab('edit', this)">Client bearbeiten</button>
+  </div>
+
+  <!-- ═══ TAB: CREATE ═══ -->
+  <div id="tab-create" class="tab-panel active">
+
+    <div class="card">
+      <div class="card-title">Ihr Angebot</div>
+      <div class="field">
+        <label for="toolname">Name des Angebots / Tools</label>
+        <input type="text" id="toolname" placeholder="z.B. Mein Lernportal" oninput="updatePreview()" />
+        <div class="field-hint">Daraus wird die Client-ID generiert</div>
+      </div>
+      <div class="field">
+        <label for="baseurl">Haupt-URL</label>
+        <input type="url" id="baseurl" placeholder="https://mein-lernportal.de" />
+      </div>
+      <div class="field">
+        <label for="redirecturl">Redirect URI</label>
+        <input type="url" id="redirecturl" placeholder="https://mein-lernportal.de/auth/callback" />
+      </div>
+      <div class="preview-box">Client-ID: <span id="preview-text">–</span></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Claim Mapper</div>
+      <div class="mapper-list">
+        <label class="mapper-item">
+          <input type="checkbox" name="mapper" value="rolle" checked />
+          <div class="mapper-item-label">
+            <div class="mapper-name">rolle</div>
+            <div class="mapper-desc">LEHR / LERN / LEIT</div>
+          </div>
+        </label>
+        <label class="mapper-item">
+          <input type="checkbox" name="mapper" value="schulkennung" checked />
+          <div class="mapper-item-label">
+            <div class="mapper-name">schulkennung</div>
+            <div class="mapper-desc">Schul-Identifier, z.B. DEBY12345 (multivalued)</div>
+          </div>
+        </label>
+        <label class="mapper-item">
+          <input type="checkbox" name="mapper" value="bundesland" checked />
+          <div class="mapper-item-label">
+            <div class="mapper-name">bundesland</div>
+            <div class="mapper-desc">z.B. DE-BY, DE-NI</div>
+          </div>
+        </label>
+        <label class="mapper-item">
+          <input type="checkbox" name="mapper" value="heimatorganisation" checked />
+          <div class="mapper-item-label">
+            <div class="mapper-name">heimatorganisation</div>
+            <div class="mapper-desc">Identity-Provider Kennung</div>
+          </div>
+        </label>
+        <label class="mapper-item">
+          <input type="checkbox" name="mapper" value="akronym" checked />
+          <div class="mapper-item-label">
+            <div class="mapper-name">akronym</div>
+            <div class="mapper-desc">Abgekürzter Personenbezeichner</div>
+          </div>
+        </label>
+        <label class="mapper-item">
+          <input type="checkbox" name="mapper" value="pseudonym" checked />
+          <div class="mapper-item-label">
+            <div class="mapper-name">pseudonym</div>
+            <div class="mapper-desc">HMAC Pairwise Subject · SHA-512 · by configuration</div>
+          </div>
+        </label>
+      </div>
+    </div>
+
+    <button class="btn btn-primary" id="submit-btn" onclick="createClient()">
+      Client anlegen
+    </button>
+    <div class="status-box" id="create-status"></div>
+
+    <div class="result-card" id="result-card">
+      <div class="result-header">✓ Zugangsdaten</div>
+      <div class="copy-group"><div class="copy-label">Client-ID</div>
+        <div class="copy-row"><div class="copy-value" id="res-clientid">–</div><button class="copy-btn" onclick="copyOne('res-clientid',this)">Kopieren</button></div></div>
+      <div class="copy-group"><div class="copy-label">Client Secret</div>
+        <div class="copy-row"><div class="copy-value" id="res-secret">–</div><button class="copy-btn" onclick="copyOne('res-secret',this)">Kopieren</button></div></div>
+      <hr class="divider" />
+      <div class="copy-group"><div class="copy-label">Authorization Endpoint</div>
+        <div class="copy-row"><div class="copy-value" id="res-auth">–</div><button class="copy-btn" onclick="copyOne('res-auth',this)">Kopieren</button></div></div>
+      <div class="copy-group"><div class="copy-label">Token Endpoint</div>
+        <div class="copy-row"><div class="copy-value" id="res-token">–</div><button class="copy-btn" onclick="copyOne('res-token',this)">Kopieren</button></div></div>
+      <div class="copy-group"><div class="copy-label">Logout Endpoint</div>
+        <div class="copy-row"><div class="copy-value" id="res-logout">–</div><button class="copy-btn" onclick="copyOne('res-logout',this)">Kopieren</button></div></div>
+      <div class="copy-group"><div class="copy-label">Well-Known URL</div>
+        <div class="copy-row"><div class="copy-value" id="res-wellknown">–</div><button class="copy-btn" onclick="copyOne('res-wellknown',this)">Kopieren</button></div></div>
+      <div class="warn-box">⚠ Das Client Secret ist nur einmalig sichtbar. Bitte sofort sicher speichern.</div>
+    </div>
+  </div>
+
+  <!-- ═══ TAB: EDIT ═══ -->
+  <div id="tab-edit" class="tab-panel">
+
+    <div class="card">
+      <div class="card-title">Client suchen</div>
+      <div class="search-row">
+        <input type="text" id="search-clientid" placeholder="Client-ID eingeben, z.B. mein-portal-o" />
+        <button class="btn btn-secondary" onclick="loadClient()">Laden</button>
+      </div>
+      <div class="status-box" id="search-status"></div>
+    </div>
+
+    <div id="edit-form" style="display:none;">
+
+      <div class="card">
+        <div class="card-title">Client-Info</div>
+        <div class="client-info">
+          <div class="client-info-row"><span class="ci-label">Client-ID</span><span class="ci-value" id="ei-clientid">–</span></div>
+          <div class="client-info-row"><span class="ci-label">UUID</span><span class="ci-value" id="ei-uuid">–</span></div>
+          <div class="client-info-row"><span class="ci-label">Base URL</span><span class="ci-value" id="ei-baseurl">–</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Redirect URIs</div>
+        <div class="uri-list" id="uri-list"></div>
+        <button class="add-uri-btn" onclick="addUriRow('')">+ URI hinzufügen</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Claim Mapper</div>
+        <div class="mapper-list" id="edit-mapper-list">
+          <label class="mapper-item">
+            <input type="checkbox" name="edit-mapper" value="rolle" />
+            <div class="mapper-item-label"><div class="mapper-name">rolle</div><div class="mapper-desc">LEHR / LERN / LEIT</div></div>
+          </label>
+          <label class="mapper-item">
+            <input type="checkbox" name="edit-mapper" value="schulkennung" />
+            <div class="mapper-item-label"><div class="mapper-name">schulkennung</div><div class="mapper-desc">Schul-Identifier (multivalued)</div></div>
+          </label>
+          <label class="mapper-item">
+            <input type="checkbox" name="edit-mapper" value="bundesland" />
+            <div class="mapper-item-label"><div class="mapper-name">bundesland</div><div class="mapper-desc">z.B. DE-BY, DE-NI</div></div>
+          </label>
+          <label class="mapper-item">
+            <input type="checkbox" name="edit-mapper" value="heimatorganisation" />
+            <div class="mapper-item-label"><div class="mapper-name">heimatorganisation</div><div class="mapper-desc">Identity-Provider Kennung</div></div>
+          </label>
+          <label class="mapper-item">
+            <input type="checkbox" name="edit-mapper" value="akronym" />
+            <div class="mapper-item-label"><div class="mapper-name">akronym</div><div class="mapper-desc">Abgekürzter Personenbezeichner</div></div>
+          </label>
+          <label class="mapper-item">
+            <input type="checkbox" name="edit-mapper" value="pseudonym" />
+            <div class="mapper-item-label"><div class="mapper-name">pseudonym</div><div class="mapper-desc">HMAC Pairwise Subject · SHA-512</div></div>
+          </label>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="save-btn" onclick="saveClient()">Änderungen speichern</button>
+      <div class="status-box" id="edit-status"></div>
+    </div>
+  </div>
+
+  <footer>VIDIS Self-Service Portal · Testsystem · FWU gemeinnützige GmbH</footer>
+</div>
+
+<script>
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ── User ──────────────────────────────────────────────────────────────────────
+async function loadUser() {
+  try {
+    const res = await fetch('/api/me');
+    if (res.ok) {
+      const d = await res.json();
+      document.getElementById('user-name').textContent = d.username;
+      document.getElementById('user-bar').style.display = 'flex';
+    }
+  } catch(e) {}
+}
+loadUser();
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function slugify(v) { return v.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''); }
+function updatePreview() {
+  const n = document.getElementById('toolname').value.trim();
+  document.getElementById('preview-text').textContent = n ? slugify(n)+'-o' : '–';
+}
+function setStatus(id, msg, type) {
+  const el = document.getElementById(id);
+  el.style.display = 'block';
+  el.className = 'status-box ' + (type==='ok'?'status-ok':type==='error'?'status-err':'status-info');
+  el.textContent = msg;
+}
+function hideStatus(id) { document.getElementById(id).style.display='none'; }
+function copyOne(id, btn) {
+  navigator.clipboard.writeText(document.getElementById(id).textContent).then(() => {
+    btn.classList.add('done'); btn.textContent='✓ Kopiert';
+    setTimeout(() => { btn.classList.remove('done'); btn.textContent='Kopieren'; }, 2000);
+  });
+}
+
+// ── Create client ─────────────────────────────────────────────────────────────
+async function createClient() {
+  const toolname   = document.getElementById('toolname').value.trim();
+  const baseurl    = document.getElementById('baseurl').value.trim();
+  const redirecturl = document.getElementById('redirecturl').value.trim();
+  const mappers    = [...document.querySelectorAll('[name=mapper]:checked')].map(c=>c.value);
+
+  if (!toolname||!baseurl||!redirecturl) { setStatus('create-status','Bitte alle Felder ausfüllen.','error'); return; }
+  if (!mappers.length) { setStatus('create-status','Bitte mindestens einen Mapper auswählen.','error'); return; }
+
+  const btn = document.getElementById('submit-btn');
+  btn.disabled=true; btn.innerHTML='<div class="spinner"></div> Wird angelegt…';
+  hideStatus('create-status');
+  document.getElementById('result-card').style.display='none';
+
+  try {
+    const res = await fetch('/api/create-client', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ toolname, baseurl, redirecturl, mappers })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error||'Fehler');
+
+    document.getElementById('res-clientid').textContent  = data.clientId;
+    document.getElementById('res-secret').textContent    = data.secret;
+    document.getElementById('res-auth').textContent      = data.endpoints.authorization;
+    document.getElementById('res-token').textContent     = data.endpoints.token;
+    document.getElementById('res-logout').textContent    = data.endpoints.logout;
+    document.getElementById('res-wellknown').textContent = data.endpoints.wellKnown;
+    document.getElementById('result-card').style.display='block';
+    document.getElementById('result-card').scrollIntoView({behavior:'smooth',block:'start'});
+  } catch(err) {
+    setStatus('create-status','Fehler: '+err.message,'error');
+  } finally {
+    btn.disabled=false; btn.textContent='Client anlegen';
+  }
+}
+
+// ── Edit: load client ─────────────────────────────────────────────────────────
+let currentUUID = null;
+let existingMapperIds = {}; // name → mapper uuid
+
+async function loadClient() {
+  const clientId = document.getElementById('search-clientid').value.trim();
+  if (!clientId) { setStatus('search-status','Bitte Client-ID eingeben.','error'); return; }
+
+  setStatus('search-status','Lade Client…','info');
+  document.getElementById('edit-form').style.display='none';
+
+  try {
+    const res = await fetch('/api/client?clientId='+encodeURIComponent(clientId));
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error||'Nicht gefunden');
+
+    currentUUID = data.uuid;
+    existingMapperIds = data.mapperIds || {};
+
+    document.getElementById('ei-clientid').textContent = data.clientId;
+    document.getElementById('ei-uuid').textContent     = data.uuid;
+    document.getElementById('ei-baseurl').textContent  = data.baseUrl || '–';
+
+    // Populate redirect URIs
+    const list = document.getElementById('uri-list');
+    list.innerHTML = '';
+    (data.redirectUris || []).forEach(u => addUriRow(u));
+
+    // Check mappers that already exist
+    document.querySelectorAll('[name=edit-mapper]').forEach(cb => {
+      cb.checked = !!existingMapperIds[cb.value];
+    });
+
+    hideStatus('search-status');
+    document.getElementById('edit-form').style.display='block';
+  } catch(err) {
+    setStatus('search-status','Fehler: '+err.message,'error');
+  }
+}
+
+function addUriRow(value) {
+  const list = document.getElementById('uri-list');
+  const row = document.createElement('div');
+  row.className = 'uri-row';
+  row.innerHTML = `<input type="url" value="${value}" placeholder="https://…" />
+    <button class="uri-remove" onclick="this.parentElement.remove()" title="Entfernen">×</button>`;
+  list.appendChild(row);
+}
+
+// ── Edit: save client ─────────────────────────────────────────────────────────
+async function saveClient() {
+  if (!currentUUID) return;
+
+  const redirectUris = [...document.querySelectorAll('#uri-list input')].map(i=>i.value.trim()).filter(Boolean);
+  const mappers      = [...document.querySelectorAll('[name=edit-mapper]:checked')].map(c=>c.value);
+  const baseUrl      = document.getElementById('ei-baseurl').textContent;
+
+  const btn = document.getElementById('save-btn');
+  btn.disabled=true; btn.innerHTML='<div class="spinner"></div> Wird gespeichert…';
+  hideStatus('edit-status');
+
+  try {
+    const res = await fetch('/api/client/'+currentUUID, {
+      method:'PUT', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ redirectUris, mappers, baseUrl, existingMapperIds })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error||'Fehler');
+    setStatus('edit-status','Änderungen gespeichert.','ok');
+    // Refresh mapper state
+    existingMapperIds = data.mapperIds || existingMapperIds;
+  } catch(err) {
+    setStatus('edit-status','Fehler: '+err.message,'error');
+  } finally {
+    btn.disabled=false; btn.textContent='Änderungen speichern';
+  }
+}
+</script>
+</body>
+</html>
