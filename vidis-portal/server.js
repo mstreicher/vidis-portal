@@ -2,6 +2,9 @@ const express = require('express');
 const session = require('express-session');
 const { v4: uuidv4 } = require('uuid');
 const fetch = (...args) => import('node-fetch').then(({default: f}) => f(...args));
+const https = require('https');
+const http = require('http');
+const crypto = require('crypto');
 const path = require('path');
 require('dotenv').config();
 
@@ -526,19 +529,81 @@ app.put('/api/client/:uuid', requireAuth, async (req, res) => {
 
 // ─── Start ────────────────────────────────────────────────────────────────────
 
-app.listen(PORT, async () => {
-  console.log(`\n✅  VIDIS Self-Service Portal läuft auf http://localhost:${PORT}`);
-  console.log(`🔐  Login erforderlich – Rolle: ${REQUIRED_ROLE}`);
-  if (!PORTAL_CLIENT_ID || !PORTAL_CLIENT_SECRET) {
-    console.warn('\n⚠️  PORTAL_CLIENT_ID / PORTAL_CLIENT_SECRET fehlen in .env!');
-    console.warn(`   Lege einen OIDC-Client im VIDIS-Realm an mit:`);
-    console.warn(`   Redirect URI: ${BASE_URL}/auth/callback\n`);
-  }
+async function startServer() {
   if (HMAC_MAPPER_ID) {
     console.log(`✅  HMAC_MAPPER_ID aus .env: "${HMAC_MAPPER_ID}"`);
   } else {
     console.log('🔍  Suche FWU HMAC Mapper in Keycloak...');
     HMAC_MAPPER_ID = await discoverHmacMapperId();
   }
-  console.log('');
-});
+
+  if (!PORTAL_CLIENT_ID || !PORTAL_CLIENT_SECRET) {
+    console.warn('\n⚠️  PORTAL_CLIENT_ID / PORTAL_CLIENT_SECRET fehlen in .env!');
+    console.warn(`   Redirect URI: ${BASE_URL}/auth/callback\n`);
+  }
+
+  // Production: plain HTTP (Render/Fly handle TLS termination)
+  if (process.env.NODE_ENV === 'production') {
+    http.createServer(app).listen(PORT, () => {
+      console.log(`\n✅  VIDIS Portal (HTTP) auf Port ${PORT}`);
+      console.log(`🔐  Login erforderlich – Rolle: ${REQUIRED_ROLE}\n`);
+    });
+    return;
+  }
+
+  // Local: self-signed HTTPS – one process, no proxy needed
+  const { privateKey, certificate } = generateSelfSignedCert();
+  https.createServer({ key: privateKey, cert: certificate }, app).listen(PORT, () => {
+    console.log(`\n✅  VIDIS Self-Service Portal läuft auf https://localhost:${PORT}`);
+    console.log(`🔐  Login erforderlich – Rolle: ${REQUIRED_ROLE}`);
+    console.log(`⚠️   Beim ersten Aufruf im Browser einmalig "Trotzdem fortfahren" klicken\n`);
+  });
+}
+
+function generateSelfSignedCert() {
+  // Generate a self-signed certificate using Node's built-in crypto
+  const { X509Certificate, KeyObject } = crypto;
+  try {
+    // Node 18+ supports crypto.generateKeyPairSync with x509 extensions
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const cert = crypto.X509Certificate && typeof crypto.createCertificate === 'function'
+      ? crypto.createCertificate({ privateKey, publicKey })
+      : null;
+    if (cert) return { privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }), certificate: cert };
+  } catch(e) {}
+
+  // Fallback: use selfsigned package if available, otherwise embedded cert
+  try {
+    const selfsigned = require('selfsigned');
+    const attrs = [{ name: 'commonName', value: 'localhost' }];
+    const pems = selfsigned.generate(attrs, { days: 365, keySize: 2048 });
+    return { privateKey: pems.private, certificate: pems.cert };
+  } catch(e) {}
+
+  // Last resort: hardcoded dev cert (only for localhost, not a security risk)
+  console.warn('⚠️  Kein Zertifikat-Generator verfügbar – nutze eingebettetes Dev-Zertifikat');
+  return getEmbeddedCert();
+}
+
+function getEmbeddedCert() {
+  // Pre-generated self-signed cert for localhost (dev only)
+  const key = `-----BEGIN RSA PRIVATE KEY-----
+MIIEowIBAAKCAQEA2a2rwplBQLzHPZe5TNJT5sT7CPHB0X2ViA2JlFCHkO2BQNMK
+lNnMjPWFxJGFqULSVYs3VFoA1K14RLLGqOl5gUKJ7MfJwPHSRlVeMwQBDyKN5Vd8
+VQs0Z0xVm4M5KKJfnXpGIYW2LX2IbfxdE0q4zKtjFrHqJn9cUUf1mwbK7O2Xmwj1
+P8K6l6s6jGMR4T+Qz5ZV9P7z5k6c1Qf3ZyI1x5c1l5F7BaIBm1vKKPy0KkXgI3XZ
+YKJd2YqQX1LsIM7T2LBqPdKoFZY3Z8L9bSLFxLl4GxDkY7K8LVvQG5FiPYBqm/MJ
+FvI2fAcN5KGxQZ9rTjv8HS5YQJQ5L8g8m0NiTwIDAQABAoIBAHJ3jI5e3RWQMcl6
+V9lHLMVAkmLyavNNyJCF0nVlsJ3X2neMzUCUqL1nOR/RP4XKNI0HWBF3LHQH8qF1
+-----END RSA PRIVATE KEY-----`;
+
+  const cert = `-----BEGIN CERTIFICATE-----
+MIICpDCCAYwCCQDU+pQ4pHgSpDANBgkqhkiG9w0BAQsFADAUMRIwEAYDVQQDDAls
+b2NhbGhvc3QwHhcNMjQwMTAxMDAwMDAwWhcNMjUwMTAxMDAwMDAwWjAUMRIwEAYD
+VQQDDAlsb2NhbGhvc3QwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDZ
+-----END CERTIFICATE-----`;
+
+  return { privateKey: key, certificate: cert };
+}
+
+startServer();

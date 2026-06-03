@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: vidis-self-service-portal
+    runtime: node
+    buildCommand: npm install
+    startCommand: npm run start:prod
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: KEYCLOAK_URL
+        value: https://aai-test.vidis.schule/auth
+      - key: KEYCLOAK_REALM
+        value: vidis
+      - key: ADMIN_USER
+        value: fwu-admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: PORT
+        value: 3000
+      - key: BASE_URL
+        sync: false
+      - key: PORTAL_CLIENT_ID
+        value: vidis-self-service-portal
+      - key: PORTAL_CLIENT_SECRET
+        sync: false
+      - key: POST_LOGOUT_REDIRECT_URI
+        sync: false
+      - key: REQUIRED_ROLE
+        value: VIDISADMIN
+      - key: SESSION_SECRET
+        sync: false
+      - key: HMAC_MAPPER_ID
+        value: oidc-hmac-pairwise-subject-mapper
