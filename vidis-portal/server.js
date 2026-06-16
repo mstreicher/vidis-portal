@@ -32,7 +32,8 @@ const REQUIRED_ROLE  = process.env.REQUIRED_ROLE  || 'VIDISADMIN';
 const PORTAL_CLIENT_ID     = process.env.PORTAL_CLIENT_ID;
 const PORTAL_CLIENT_SECRET = process.env.PORTAL_CLIENT_SECRET;
 
-let HMAC_MAPPER_ID = process.env.HMAC_MAPPER_ID || null;
+let HMAC_MAPPER_ID       = process.env.HMAC_MAPPER_ID       || null;
+let HMAC_EMAIL_MAPPER_ID = process.env.HMAC_EMAIL_MAPPER_ID || null;
 
 // ─── Keycloak helpers ────────────────────────────────────────────────────────
 
@@ -79,6 +80,34 @@ async function exchangeCodeForTokens(code) {
   const data = await res.json();
   if (!data.access_token) throw new Error(data.error_description || 'Token-Austausch fehlgeschlagen');
   return data;
+}
+
+async function discoverHmacEmailMapperId() {
+  try {
+    const token = await getAdminToken();
+    const infoRes = await fetch(`${KEYCLOAK_URL}/admin/serverinfo`, {
+      headers: { Authorization: 'Bearer ' + token }
+    });
+    if (!infoRes.ok) return null;
+    const info = await infoRes.json();
+    const providers = info?.providers?.['protocol-mapper']?.providers || {};
+    for (const [id, p] of Object.entries(providers)) {
+      const name = p?.metadata?.friendlyName || '';
+      if (name.toLowerCase().includes('hmac') && name.toLowerCase().includes('email')) {
+        console.log(`✅  HMAC Email Mapper: id="${id}"  name="${name}"`);
+        return id;
+      }
+      if (id.toLowerCase().includes('hmac') && id.toLowerCase().includes('email')) {
+        console.log(`✅  HMAC Email Mapper: id="${id}"`);
+        return id;
+      }
+    }
+    console.warn('⚠️  HMAC Email Mapper nicht gefunden. HMAC_EMAIL_MAPPER_ID in .env setzen.');
+    return null;
+  } catch (err) {
+    console.warn('HMAC Email Mapper Discovery Fehler:', err.message);
+    return null;
+  }
 }
 
 async function discoverHmacMapperId() {
@@ -340,34 +369,7 @@ app.post('/api/create-client', requireAuth, async (req, res) => {
     if (!uuid) throw new Error('Client-UUID nicht gefunden');
 
     const selectedMappers = req.body.mappers || ['rolle','schulkennung','bundesland','heimatorganisation','akronym','pseudonym'];
-    const claimMappers = ['rolle','schulkennung','bundesland','heimatorganisation','akronym'].filter(c => selectedMappers.includes(c));
-
-    for (const claim of claimMappers) {
-      await createMapper(token, uuid, {
-        name: claim, protocol: 'openid-connect',
-        protocolMapper: 'oidc-usermodel-attribute-mapper', consentRequired: false,
-        config: {
-          'user.attribute': claim, 'claim.name': claim, 'jsonType.label': 'String',
-          'id.token.claim': 'true', 'access.token.claim': 'true', 'userinfo.token.claim': 'true',
-          multivalued: claim === 'schulkennung' ? 'true' : 'false'
-        }
-      });
-    }
-
-    if (selectedMappers.includes('pseudonym')) {
-      await createMapper(token, uuid, {
-        name: 'pseudonym', protocol: 'openid-connect',
-        protocolMapper: HMAC_MAPPER_ID, consentRequired: false,
-        config: {
-          'sectorIdentifierUri': baseurl,
-          'pairwiseSubHashAlgorithm': 'HmacSHA512',
-          'pairwiseSubAlgorithmSalt': '',
-          'pairwiseLocalSubIdentifier': 'username',
-          'id.token.claim': 'true', 'access.token.claim': 'true',
-          'userinfo.token.claim': 'true', 'introspection.token.claim': 'true'
-        }
-      });
-    }
+    await applyMappers(token, uuid, selectedMappers, baseurl);
 
     return res.json({
       clientId, secret,
@@ -385,6 +387,72 @@ app.post('/api/create-client', requireAuth, async (req, res) => {
 });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+async function applyMappers(token, clientUUID, selectedMappers, baseUrl, sharedSalt) {
+  // Wenn kein Salt übergeben wurde, einen neuen generieren.
+  // Beide HMAC-Mapper (pseudonym + email-pseudonym) müssen denselben Salt nutzen
+  // damit die generierten Hashes übereinstimmen.
+  if (!sharedSalt) sharedSalt = generateSecret();
+
+  const stdClaims = ['rolle','schulkennung','bundesland','heimatorganisation','akronym','vorname','nachname'];
+  for (const claim of stdClaims.filter(c => selectedMappers.includes(c))) {
+    await createMapper(token, clientUUID, {
+      name: claim, protocol: 'openid-connect',
+      protocolMapper: 'oidc-usermodel-attribute-mapper', consentRequired: false,
+      config: {
+        'user.attribute': claim, 'claim.name': claim, 'jsonType.label': 'String',
+        'id.token.claim': 'true', 'access.token.claim': 'true', 'userinfo.token.claim': 'true',
+        multivalued: claim === 'schulkennung' ? 'true' : 'false'
+      }
+    });
+  }
+
+  if (selectedMappers.includes('pseudonym')) {
+    if (!HMAC_MAPPER_ID) HMAC_MAPPER_ID = await discoverHmacMapperId();
+    await createMapper(token, clientUUID, {
+      name: 'pseudonym', protocol: 'openid-connect',
+      protocolMapper: HMAC_MAPPER_ID, consentRequired: false,
+      config: {
+        'sectorIdentifierUri': baseUrl,
+        'pairwiseSubHashAlgorithm': 'HmacSHA512',
+        'pairwiseSubAlgorithmSalt': sharedSalt,
+        'pairwiseLocalSubIdentifier': 'username',
+        'id.token.claim': 'true', 'access.token.claim': 'true',
+        'userinfo.token.claim': 'true', 'introspection.token.claim': 'true'
+      }
+    });
+  }
+
+  // Echte Email-Adresse
+  if (selectedMappers.includes('email')) {
+    await createMapper(token, clientUUID, {
+      name: 'email', protocol: 'openid-connect',
+      protocolMapper: 'oidc-usermodel-attribute-mapper', consentRequired: false,
+      config: {
+        'user.attribute': 'email', 'claim.name': 'email', 'jsonType.label': 'String',
+        'id.token.claim': 'true', 'access.token.claim': 'true', 'userinfo.token.claim': 'true'
+      }
+    });
+  }
+
+  // Pseudonym-Email via HMAC Pairwise Email Mapper – gleicher Salt wie pseudonym!
+  if (selectedMappers.includes('email-pseudonym')) {
+    if (!HMAC_EMAIL_MAPPER_ID) HMAC_EMAIL_MAPPER_ID = await discoverHmacEmailMapperId();
+    if (!HMAC_EMAIL_MAPPER_ID) throw new Error('HMAC Email Mapper nicht gefunden. HMAC_EMAIL_MAPPER_ID in .env setzen.');
+    await createMapper(token, clientUUID, {
+      name: 'email-pseudonym', protocol: 'openid-connect',
+      protocolMapper: HMAC_EMAIL_MAPPER_ID, consentRequired: false,
+      config: {
+        'sectorIdentifierUri': baseUrl,
+        'pairwiseSubHashAlgorithm': 'HmacSHA512',
+        'pairwiseSubAlgorithmSalt': sharedSalt,
+        'pairwiseLocalSubIdentifier': 'username',
+        'id.token.claim': 'true', 'access.token.claim': 'true',
+        'userinfo.token.claim': 'true', 'introspection.token.claim': 'true'
+      }
+    });
+  }
+}
 
 function slugify(val) {
   return val.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -428,7 +496,7 @@ app.get('/api/client', requireAuth, async (req, res) => {
     );
     const mappers = await mapperRes.json();
     const mapperIds = {};
-    const knownNames = ['rolle','schulkennung','bundesland','heimatorganisation','akronym','pseudonym'];
+    const knownNames = ['rolle','schulkennung','bundesland','heimatorganisation','akronym','pseudonym','vorname','nachname','email','email-pseudonym'];
     mappers.forEach(m => { if (knownNames.includes(m.name)) mapperIds[m.name] = m.id; });
 
     res.json({
@@ -467,51 +535,57 @@ app.put('/api/client/:uuid', requireAuth, async (req, res) => {
       body: JSON.stringify(clientData)
     });
 
-    const allMapperNames = ['rolle','schulkennung','bundesland','heimatorganisation','akronym','pseudonym'];
+    const allMapperNames = ['rolle','schulkennung','bundesland','heimatorganisation','akronym','pseudonym','vorname','nachname','email','email-pseudonym'];
     const updatedMapperIds = { ...existingMapperIds };
+
+    // email-Exklusivität: wenn einer aktiv ist, den anderen entfernen
+    if (selectedMappers.includes('email') && existingMapperIds['email-pseudonym']) {
+      await fetch(
+        `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/clients/${uuid}/protocol-mappers/models/${existingMapperIds['email-pseudonym']}`,
+        { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } }
+      );
+      delete updatedMapperIds['email-pseudonym'];
+    }
+    if (selectedMappers.includes('email-pseudonym') && existingMapperIds['email']) {
+      await fetch(
+        `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/clients/${uuid}/protocol-mappers/models/${existingMapperIds['email']}`,
+        { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } }
+      );
+      delete updatedMapperIds['email'];
+    }
 
     for (const name of allMapperNames) {
       const shouldExist = selectedMappers.includes(name);
-      const existingId  = existingMapperIds?.[name];
+      const existingId  = updatedMapperIds[name];
 
       if (shouldExist && !existingId) {
-        // Add mapper
-        if (name === 'pseudonym') {
-          if (!HMAC_MAPPER_ID) HMAC_MAPPER_ID = await discoverHmacMapperId();
-          await createMapper(token, uuid, {
-            name: 'pseudonym', protocol: 'openid-connect',
-            protocolMapper: HMAC_MAPPER_ID, consentRequired: false,
-            config: {
-              'sectorIdentifierUri': baseUrl,
-              'pairwiseSubHashAlgorithm': 'HmacSHA512',
-              'pairwiseSubAlgorithmSalt': '',
-              'pairwiseLocalSubIdentifier': 'username',
-              'id.token.claim': 'true', 'access.token.claim': 'true',
-              'userinfo.token.claim': 'true', 'introspection.token.claim': 'true'
-            }
-          });
-        } else {
-          await createMapper(token, uuid, {
-            name, protocol: 'openid-connect',
-            protocolMapper: 'oidc-usermodel-attribute-mapper', consentRequired: false,
-            config: {
-              'user.attribute': name, 'claim.name': name, 'jsonType.label': 'String',
-              'id.token.claim': 'true', 'access.token.claim': 'true', 'userinfo.token.claim': 'true',
-              multivalued: name === 'schulkennung' ? 'true' : 'false'
-            }
-          });
+        // Salt vom bestehenden pseudonym-Mapper lesen damit beide Mapper konsistent bleiben
+        let editSalt = null;
+        if (name === 'email-pseudonym' && updatedMapperIds['pseudonym']) {
+          const mRes2 = await fetch(
+            `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/clients/${uuid}/protocol-mappers/models/${updatedMapperIds['pseudonym']}`,
+            { headers: { Authorization: 'Bearer ' + token } }
+          );
+          const pm = await mRes2.json();
+          editSalt = pm?.config?.pairwiseSubAlgorithmSalt || null;
         }
-        // Re-fetch to get the new mapper's ID
+        if (name === 'pseudonym' && updatedMapperIds['email-pseudonym']) {
+          const mRes2 = await fetch(
+            `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/clients/${uuid}/protocol-mappers/models/${updatedMapperIds['email-pseudonym']}`,
+            { headers: { Authorization: 'Bearer ' + token } }
+          );
+          const pm = await mRes2.json();
+          editSalt = pm?.config?.pairwiseSubAlgorithmSalt || null;
+        }
+        await applyMappers(token, uuid, [name], baseUrl, editSalt);
         const mRes = await fetch(
           `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/clients/${uuid}/protocol-mappers/models`,
           { headers: { Authorization: 'Bearer ' + token } }
         );
         const ms = await mRes.json();
-        const found = ms.find(m => m.name === name);
+        const found = ms.find(m => m.name === (name === 'email-pseudonym' ? 'email-pseudonym' : name));
         if (found) updatedMapperIds[name] = found.id;
-
       } else if (!shouldExist && existingId) {
-        // Remove mapper
         await fetch(
           `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/clients/${uuid}/protocol-mappers/models/${existingId}`,
           { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } }
@@ -535,6 +609,12 @@ async function startServer() {
   } else {
     console.log('🔍  Suche FWU HMAC Mapper in Keycloak...');
     HMAC_MAPPER_ID = await discoverHmacMapperId();
+  }
+  if (HMAC_EMAIL_MAPPER_ID) {
+    console.log(`✅  HMAC_EMAIL_MAPPER_ID aus .env: "${HMAC_EMAIL_MAPPER_ID}"`);
+  } else {
+    console.log('🔍  Suche FWU HMAC Email Mapper in Keycloak...');
+    HMAC_EMAIL_MAPPER_ID = await discoverHmacEmailMapperId();
   }
 
   if (!PORTAL_CLIENT_ID || !PORTAL_CLIENT_SECRET) {
